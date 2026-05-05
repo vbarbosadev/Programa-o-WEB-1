@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: studyhub-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: studyhub
+      POSTGRES_USER: studyhub_user
+      POSTGRES_PASSWORD: studyhub_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - studyhub_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  studyhub_postgres_data:

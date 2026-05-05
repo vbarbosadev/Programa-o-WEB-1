@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyHub | Cadastro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body class="auth-body">
+    <main class="auth-layout">
+      <section class="auth-panel auth-panel-brand alt">
+        <a class="brand" href="/">StudyHub</a>
+        <h1>Monte seu espaco pessoal de estudo em poucos minutos.</h1>
+        <p>
+          Crie sua conta, organize disciplinas e mantenha seus materiais sempre por
+          perto.
+        </p>
+        <div class="value-cards">
+          <article>
+            <strong>Front simples</strong>
+            <span>HTML, CSS e JavaScript puros.</span>
+          </article>
+          <article>
+            <strong>Dados persistidos</strong>
+            <span>Usuarios e materiais armazenados no banco.</span>
+          </article>
+        </div>
+      </section>
+
+      <section class="auth-panel auth-panel-form">
+        <div class="panel-heading">
+          <p class="eyebrow-text">Cadastro</p>
+          <h2>Crie sua conta</h2>
+          <p>Depois do cadastro, faca login para acessar seu dashboard.</p>
+        </div>
+
+        <form id="register-form" class="form-stack">
+          <label>
+            Nome
+            <input type="text" name="name" minlength="3" placeholder="Seu nome" required />
+          </label>
+
+          <label>
+            E-mail
+            <input type="email" name="email" placeholder="voce@exemplo.com" required />
+          </label>
+
+          <label>
+            Senha
+            <input type="password" name="password" minlength="6" required />
+          </label>
+
+          <label>
+            Confirmacao de senha
+            <input type="password" name="confirmPassword" minlength="6" required />
+          </label>
+
+          <button class="primary-button full-width" type="submit">Cadastrar</button>
+          <p id="form-message" class="form-message" aria-live="polite"></p>
+        </form>
+
+        <p class="form-footer">
+          Ja tem conta? <a href="/login">Entrar</a>
+        </p>
+      </section>
+    </main>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/cadastro.js"></script>
+  </body>
+</html>

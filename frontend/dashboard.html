@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyHub | Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body class="dashboard-body">
+    <div class="dashboard-shell">
+      <aside class="dashboard-sidebar">
+        <div class="sidebar-top">
+          <a class="brand" href="/">StudyHub</a>
+          <p class="sidebar-caption">Painel pessoal de organiza&ccedil;&atilde;o</p>
+        </div>
+
+        <section class="sidebar-card">
+          <h2 id="user-name">Carregando...</h2>
+          <p id="user-email" class="sidebar-email"></p>
+        </section>
+
+        <section class="sidebar-card">
+          <div class="section-header">
+            <h3>Disciplinas</h3>
+            <span id="subject-count" class="counter-chip">0</span>
+          </div>
+          <ul id="subject-list" class="subject-list"></ul>
+          <form id="subject-form" class="inline-form">
+            <input
+              type="text"
+              name="name"
+              minlength="3"
+              placeholder="Nova disciplina"
+              required
+            />
+            <button class="primary-button" type="submit">Adicionar</button>
+          </form>
+          <p id="subject-message" class="form-message" aria-live="polite"></p>
+        </section>
+
+        <button id="logout-button" class="secondary-button full-width" type="button">
+          Sair
+        </button>
+      </aside>
+
+      <main class="dashboard-main">
+        <section class="dashboard-topbar">
+          <div>
+            <p class="eyebrow-text">Dashboard</p>
+            <h1>Materiais</h1>
+          </div>
+
+          <div class="topbar-summary">
+            <article>
+              <span>Materiais</span>
+              <strong id="material-total">0</strong>
+            </article>
+            <article>
+              <span>Concluidos</span>
+              <strong id="material-done">0</strong>
+            </article>
+          </div>
+        </section>
+
+        <section class="toolbar-panel">
+          <label class="search-field">
+            Buscar por titulo
+            <input id="search-input" type="search" placeholder="Ex.: DOM, roteamento, calculo..." />
+          </label>
+
+          <label class="filter-field">
+            Filtrar por tipo
+            <select id="type-filter">
+              <option value="">Todos</option>
+              <option value="video">Video</option>
+              <option value="pdf">PDF</option>
+              <option value="link">Link</option>
+              <option value="note">Anotacao</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="content-grid">
+          <section class="materials-panel">
+            <div class="section-header">
+              <h2>Lista de materiais</h2>
+              <span id="results-counter" class="counter-chip">0 resultados</span>
+            </div>
+            <div id="materials-list" class="materials-list"></div>
+            <p id="empty-state" class="empty-state hidden">
+              Nenhum material encontrado para os filtros atuais.
+            </p>
+          </section>
+
+          <section class="form-panel">
+            <div class="section-header">
+              <h2 id="material-form-title">Novo material</h2>
+            </div>
+
+            <form id="material-form" class="form-stack">
+              <label>
+                T&iacute;tulo
+                <input type="text" name="title" minlength="3" required />
+              </label>
+
+              <label>
+                Disciplina
+                <select id="subject-select" name="subjectId" required></select>
+              </label>
+
+              <label>
+                Tipo
+                <select name="type" required>
+                  <option value="video">Video</option>
+                  <option value="pdf">PDF</option>
+                  <option value="link">Link</option>
+                  <option value="note">Anota&ccedil;&atilde;o</option>
+                </select>
+              </label>
+
+              <label>
+                URL ou descricao
+                <textarea name="content" rows="5" required></textarea>
+              </label>
+
+              <button id="material-submit-button" class="primary-button full-width" type="submit">
+                Adicionar material
+              </button>
+              <button
+                id="material-cancel-button"
+                class="secondary-button full-width hidden"
+                type="button"
+              >
+                Cancelar edi&ccedil;&atilde;o
+              </button>
+              <p id="material-message" class="form-message" aria-live="polite"></p>
+            </form>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/dashboard.js"></script>
+  </body>
+</html>

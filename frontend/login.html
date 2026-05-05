@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudyHub | Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body class="auth-body">
+    <main class="auth-layout">
+      <section class="auth-panel auth-panel-brand">
+        <a class="brand" href="/">StudyHub</a>
+        <h1>Entre e continue seus estudos com contexto.</h1>
+        <p>
+          Acesse seus materiais organizados por disciplina e retome exatamente de onde
+          parou.
+        </p>
+        <ul class="auth-highlights">
+          <li>Busca rapida por titulo</li>
+          <li>Filtro por tipo de material</li>
+          <li>Marcacao de itens concluidos</li>
+        </ul>
+      </section>
+
+      <section class="auth-panel auth-panel-form">
+        <div class="panel-heading">
+          <p class="eyebrow-text">Login</p>
+          <h2>Acesse sua conta</h2>
+          <p>Use um dos usuarios mockados ou entre com o que voce cadastrou.</p>
+        </div>
+
+        <form id="login-form" class="form-stack">
+          <label>
+            E-mail
+            <input type="email" name="email" placeholder="voce@exemplo.com" required />
+          </label>
+
+          <label>
+            Senha
+            <input type="password" name="password" minlength="6" required />
+          </label>
+
+          <button class="primary-button full-width" type="submit">Entrar</button>
+          <p id="form-message" class="form-message" aria-live="polite"></p>
+        </form>
+
+        <div class="mock-credentials">
+          <h3>Usuarios para teste</h3>
+          <p>`ana@studyhub.dev` / `study123`</p>
+          <p>`bruno@studyhub.dev` / `study123`</p>
+          <p>`clara@studyhub.dev` / `study123`</p>
+        </div>
+
+        <p class="form-footer">
+          Ainda nao tem conta? <a href="/cadastro">Cadastre-se</a>
+        </p>
+      </section>
+    </main>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/login.js"></script>
+  </body>
+</html>
