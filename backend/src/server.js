@@ -1,12 +1,21 @@
 const express = require("express");
 const path = require("path");
 const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const multer = require("multer");
 const pool = require("./db");
 const config = require("./config");
 const initializeDatabase = require("./seed");
 const { createToken, comparePassword, hashPassword, requireAuth } = require("./auth");
+const googleDrive = require("./google-drive");
 
 const app = express();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 25 * 1024 * 1024
+  }
+});
 
 app.use(cors());
 app.use(express.json());
@@ -30,6 +39,59 @@ function isValidMaterialType(type) {
 
 function getTrimmedText(value) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function createGoogleOAuthState(userId) {
+  return jwt.sign(
+    {
+      sub: userId,
+      purpose: "google-drive-oauth"
+    },
+    config.jwtSecret,
+    { expiresIn: "10m" }
+  );
+}
+
+function verifyGoogleOAuthState(state) {
+  const payload = jwt.verify(state, config.jwtSecret);
+
+  if (payload.purpose !== "google-drive-oauth") {
+    throw new Error("Estado OAuth invalido.");
+  }
+
+  return Number(payload.sub);
+}
+
+function inferMaterialTypeFromMime(mimeType) {
+  if (mimeType === "application/pdf") {
+    return "pdf";
+  }
+
+  return "link";
+}
+
+function buildSubjectExportMarkdown(subject, materials) {
+  const lines = [
+    `# StudyHub - ${subject.name}`,
+    "",
+    `Exportado em: ${new Date().toLocaleString("pt-BR")}`,
+    "",
+    "## Materiais",
+    ""
+  ];
+
+  if (materials.length === 0) {
+    lines.push("Nenhum material cadastrado nesta disciplina.");
+  }
+
+  for (const material of materials) {
+    lines.push(`- [${material.is_completed ? "x" : " "}] ${material.title}`);
+    lines.push(`  - Tipo: ${material.type}`);
+    lines.push(`  - Conteudo: ${material.content}`);
+    lines.push("");
+  }
+
+  return lines.join("\n");
 }
 
 app.get("/api/health", (req, res) => {
@@ -197,17 +259,101 @@ app.delete("/api/subjects/:id", requireAuth, async (req, res) => {
   }
 });
 
+app.get("/api/google/status", requireAuth, async (req, res) => {
+  try {
+    const connection = await googleDrive.getConnection(req.user.id);
+    const scope = connection?.scope || "";
+    const hasRequiredScope = config.google.scopes.every((item) => scope.includes(item));
+
+    return res.json({
+      connected: Boolean(connection),
+      hasRequiredScope,
+      needsReconnect: Boolean(connection) && !hasRequiredScope,
+      scope: scope || null,
+      tokenExpiry: connection?.token_expiry || null
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Nao foi possivel consultar o Google Drive." });
+  }
+});
+
+app.get("/api/google/connect", requireAuth, (req, res) => {
+  try {
+    const state = createGoogleOAuthState(req.user.id);
+    return res.json({ url: googleDrive.getAuthUrl(state) });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+app.get("/api/google/callback", async (req, res) => {
+  const code = getTrimmedText(req.query.code);
+  const state = getTrimmedText(req.query.state);
+
+  if (!code || !state) {
+    return res.redirect("/dashboard?google=error");
+  }
+
+  try {
+    const userId = verifyGoogleOAuthState(state);
+    const tokens = await googleDrive.exchangeCodeForTokens(code);
+    await googleDrive.saveConnection(userId, tokens);
+
+    return res.redirect("/dashboard?google=connected");
+  } catch (error) {
+    console.error(error);
+    return res.redirect("/dashboard?google=error");
+  }
+});
+
+app.delete("/api/google/disconnect", requireAuth, async (req, res) => {
+  try {
+    await googleDrive.deleteConnection(req.user.id);
+    return res.status(204).send();
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Nao foi possivel desconectar o Google Drive." });
+  }
+});
+
+app.get("/api/google/files", requireAuth, async (req, res) => {
+  try {
+    const files = await googleDrive.listFiles(req.user.id, getTrimmedText(req.query.search));
+
+    if (!files) {
+      return res.status(409).json({ message: "Conecte o Google Drive antes de listar arquivos." });
+    }
+
+    return res.json(files);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Nao foi possivel listar arquivos do Google Drive." });
+  }
+});
+
 app.get("/api/materials", requireAuth, async (req, res) => {
   const search = (req.query.search || "").trim();
   const type = (req.query.type || "").trim();
+  const subjectId = req.query.subjectId ? Number(req.query.subjectId) : null;
 
   if (type && !isValidMaterialType(type)) {
     return res.status(400).json({ message: "Tipo de material invalido." });
   }
 
+  if (req.query.subjectId && !Number.isInteger(subjectId)) {
+    return res.status(400).json({ message: "Disciplina invalida." });
+  }
+
   try {
     const values = [req.user.id];
     let where = "WHERE m.user_id = $1";
+
+    if (subjectId !== null) {
+      values.push(subjectId);
+      where += ` AND m.subject_id = $${values.length}`;
+    }
 
     if (type) {
       values.push(type);
@@ -393,6 +539,158 @@ app.delete("/api/materials/:id", requireAuth, async (req, res) => {
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Nao foi possivel remover o material." });
+  }
+});
+
+app.post("/api/materials/from-google-drive", requireAuth, async (req, res) => {
+  const subjectId = Number(req.body.subjectId);
+  const fileId = getTrimmedText(req.body.fileId);
+
+  if (!subjectId || !fileId) {
+    return res.status(400).json({ message: "Informe a disciplina e o arquivo do Google Drive." });
+  }
+
+  try {
+    const subjectResult = await pool.query(
+      "SELECT id, name FROM subjects WHERE id = $1 AND user_id = $2",
+      [subjectId, req.user.id]
+    );
+
+    if (subjectResult.rows.length === 0) {
+      return res.status(404).json({ message: "Disciplina nao encontrada." });
+    }
+
+    const file = await googleDrive.getFile(req.user.id, fileId);
+
+    if (!file) {
+      return res.status(409).json({ message: "Conecte o Google Drive antes de importar arquivos." });
+    }
+
+    if (!file.webViewLink) {
+      return res.status(400).json({ message: "Este arquivo nao possui link de visualizacao." });
+    }
+
+    const insertResult = await pool.query(
+      `INSERT INTO materials (user_id, subject_id, title, type, content, is_completed)
+       VALUES ($1, $2, $3, $4, $5, FALSE)
+       RETURNING id, title, subject_id, type, content, is_completed`,
+      [
+        req.user.id,
+        subjectId,
+        file.name,
+        inferMaterialTypeFromMime(file.mimeType),
+        file.webViewLink
+      ]
+    );
+
+    return res.status(201).json(
+      normalizeMaterial({
+        ...insertResult.rows[0],
+        subject_name: subjectResult.rows[0].name
+      })
+    );
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Nao foi possivel importar o arquivo do Google Drive." });
+  }
+});
+
+app.post("/api/google/upload", requireAuth, upload.single("file"), async (req, res) => {
+  const subjectId = Number(req.body.subjectId);
+
+  if (!subjectId || !req.file) {
+    return res.status(400).json({ message: "Informe a disciplina e selecione um arquivo." });
+  }
+
+  try {
+    const subjectResult = await pool.query(
+      "SELECT id, name FROM subjects WHERE id = $1 AND user_id = $2",
+      [subjectId, req.user.id]
+    );
+
+    if (subjectResult.rows.length === 0) {
+      return res.status(404).json({ message: "Disciplina nao encontrada." });
+    }
+
+    const subject = subjectResult.rows[0];
+    const uploadResult = await googleDrive.uploadBufferToSubjectFolder(
+      req.user.id,
+      subject.name,
+      req.file
+    );
+
+    if (!uploadResult) {
+      return res.status(409).json({ message: "Conecte o Google Drive antes de enviar arquivos." });
+    }
+
+    const insertResult = await pool.query(
+      `INSERT INTO materials (user_id, subject_id, title, type, content, is_completed)
+       VALUES ($1, $2, $3, $4, $5, FALSE)
+       RETURNING id, title, subject_id, type, content, is_completed`,
+      [
+        req.user.id,
+        subjectId,
+        uploadResult.file.name,
+        inferMaterialTypeFromMime(uploadResult.file.mimeType),
+        uploadResult.file.webViewLink
+      ]
+    );
+
+    return res.status(201).json({
+      folder: uploadResult.folder,
+      material: normalizeMaterial({
+        ...insertResult.rows[0],
+        subject_name: subject.name
+      })
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Nao foi possivel enviar o arquivo ao Google Drive." });
+  }
+});
+
+app.post("/api/google/subjects/:id/export", requireAuth, async (req, res) => {
+  const subjectId = Number(req.params.id);
+
+  if (!Number.isInteger(subjectId)) {
+    return res.status(400).json({ message: "Disciplina invalida." });
+  }
+
+  try {
+    const subjectResult = await pool.query(
+      "SELECT id, name FROM subjects WHERE id = $1 AND user_id = $2",
+      [subjectId, req.user.id]
+    );
+
+    if (subjectResult.rows.length === 0) {
+      return res.status(404).json({ message: "Disciplina nao encontrada." });
+    }
+
+    const materialsResult = await pool.query(
+      `SELECT title, type, content, is_completed
+       FROM materials
+       WHERE subject_id = $1 AND user_id = $2
+       ORDER BY is_completed ASC, created_at DESC`,
+      [subjectId, req.user.id]
+    );
+
+    const subject = subjectResult.rows[0];
+    const filename = `StudyHub - ${subject.name}.md`;
+    const exportResult = await googleDrive.uploadTextToSubjectFolder(
+      req.user.id,
+      subject.name,
+      filename,
+      buildSubjectExportMarkdown(subject, materialsResult.rows)
+    );
+
+    if (!exportResult) {
+      return res.status(409).json({ message: "Conecte o Google Drive antes de salvar a pasta." });
+    }
+
+    return res.status(201).json(exportResult);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Nao foi possivel salvar a disciplina no Google Drive." });
   }
 });
 

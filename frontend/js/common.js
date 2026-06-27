@@ -3,10 +3,14 @@ const StudyHub = (() => {
 
   async function apiFetch(path, options = {}) {
     const token = localStorage.getItem(TOKEN_KEY);
+    const isFormData = options.body instanceof FormData;
     const headers = {
-      "Content-Type": "application/json",
       ...(options.headers || {})
     };
+
+    if (!isFormData) {
+      headers["Content-Type"] = "application/json";
+    }
 
     if (token) {
       headers.Authorization = `Bearer ${token}`;

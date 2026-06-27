@@ -18,6 +18,17 @@ const materialCancelButton = document.querySelector("#material-cancel-button");
 const materialMessage = document.querySelector("#material-message");
 const emptyState = document.querySelector("#empty-state");
 const logoutButton = document.querySelector("#logout-button");
+const driveStatus = document.querySelector("#drive-status");
+const driveConnectButton = document.querySelector("#drive-connect-button");
+const driveDisconnectButton = document.querySelector("#drive-disconnect-button");
+const driveTools = document.querySelector("#drive-tools");
+const driveSearchInput = document.querySelector("#drive-search-input");
+const driveSearchButton = document.querySelector("#drive-search-button");
+const driveSaveSubjectButton = document.querySelector("#drive-save-subject-button");
+const driveUploadForm = document.querySelector("#drive-upload-form");
+const driveFileInput = document.querySelector("#drive-file-input");
+const driveFilesList = document.querySelector("#drive-files-list");
+const driveMessage = document.querySelector("#drive-message");
 const materialTitleInput = materialForm?.querySelector('input[name="title"]');
 const materialSubjectSelect = materialForm?.querySelector('select[name="subjectId"]');
 const materialTypeSelect = materialForm?.querySelector('select[name="type"]');
@@ -27,6 +38,7 @@ let subjects = [];
 let materials = [];
 let activeSubjectId = "";
 let editingMaterialId = null;
+let materialRequestId = 0;
 
 if (!StudyHub.getToken()) {
   window.location.href = "/login";
@@ -104,6 +116,16 @@ function renderSubjects() {
                   >
                     ×
                   </button>
+                  <button
+                    class="subject-drive-button"
+                    type="button"
+                    data-subject-id="${subject.id}"
+                    data-action="save-subject-drive"
+                    aria-label="Salvar pasta no Google Drive"
+                    title="Salvar pasta no Google Drive"
+                  >
+                    Drive
+                  </button>
                 </div>
               </li>
             `
@@ -143,20 +165,10 @@ function updateSummary(filteredMaterials) {
 }
 
 function renderMaterials() {
-  const searchValue = searchInput.value.trim().toLowerCase();
-  const typeValue = typeFilter.value;
+  updateSummary(materials);
+  emptyState.classList.toggle("hidden", materials.length > 0);
 
-  const filteredMaterials = materials.filter((item) => {
-    const searchMatches = !searchValue || item.title.toLowerCase().includes(searchValue);
-    const typeMatches = !typeValue || item.type === typeValue;
-    const subjectMatches = !activeSubjectId || String(item.subjectId) === activeSubjectId;
-    return searchMatches && typeMatches && subjectMatches;
-  });
-
-  updateSummary(filteredMaterials);
-  emptyState.classList.toggle("hidden", filteredMaterials.length > 0);
-
-  materialList.innerHTML = filteredMaterials
+  materialList.innerHTML = materials
     .map(
       (material) => `
         <article
@@ -209,6 +221,136 @@ function renderMaterials() {
     .join("");
 }
 
+function setFormBusy(form, isBusy) {
+  form?.querySelectorAll("button, input, select, textarea").forEach((field) => {
+    field.disabled = isBusy;
+  });
+}
+
+function buildMaterialQuery() {
+  const params = new URLSearchParams();
+  const searchValue = searchInput.value.trim();
+  const typeValue = typeFilter.value;
+
+  if (searchValue) {
+    params.set("search", searchValue);
+  }
+
+  if (typeValue) {
+    params.set("type", typeValue);
+  }
+
+  if (activeSubjectId) {
+    params.set("subjectId", activeSubjectId);
+  }
+
+  const query = params.toString();
+  return query ? `/api/materials?${query}` : "/api/materials";
+}
+
+function renderDriveFiles(files) {
+  if (!driveFilesList) {
+    return;
+  }
+
+  if (!files.length) {
+    driveFilesList.innerHTML = '<p class="empty-state">Nenhum arquivo encontrado.</p>';
+    return;
+  }
+
+  driveFilesList.innerHTML = files
+    .map(
+      (file) => `
+        <article class="drive-file-card">
+          <div>
+            <strong>${formatDisplayText(file.name)}</strong>
+            <span>${formatDisplayText(file.mimeType)}</span>
+          </div>
+          <button
+            class="secondary-button"
+            type="button"
+            data-action="import-drive-file"
+            data-file-id="${StudyHub.escapeHtml(file.id)}"
+          >
+            Importar
+          </button>
+        </article>
+      `
+    )
+    .join("");
+}
+
+async function loadGoogleDriveStatus() {
+  if (!driveStatus || !driveConnectButton || !driveTools) {
+    return;
+  }
+
+  try {
+    const status = await StudyHub.apiFetch("/api/google/status");
+    const isReady = status.connected && status.hasRequiredScope;
+    driveStatus.textContent = status.needsReconnect
+      ? "Reconecte o Google Drive para permitir upload de arquivos."
+      : status.connected
+        ? "Google Drive conectado."
+        : "Google Drive ainda nao conectado.";
+    driveConnectButton.textContent = status.connected ? "Reconectar" : "Conectar";
+    driveTools.classList.toggle("hidden", !isReady);
+    driveFilesList.innerHTML = "";
+  } catch (error) {
+    driveStatus.textContent = "Nao foi possivel verificar o Google Drive.";
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  }
+}
+
+async function loadDriveFiles() {
+  if (!driveFilesList) {
+    return;
+  }
+
+  const params = new URLSearchParams();
+  const search = driveSearchInput?.value.trim();
+
+  if (search) {
+    params.set("search", search);
+  }
+
+  const query = params.toString();
+  driveFilesList.innerHTML = '<p class="empty-state">Carregando arquivos...</p>';
+
+  try {
+    const files = await StudyHub.apiFetch(`/api/google/files${query ? `?${query}` : ""}`);
+    renderDriveFiles(files);
+    StudyHub.setMessage(driveMessage, "");
+  } catch (error) {
+    driveFilesList.innerHTML = "";
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  }
+}
+
+async function saveSubjectFolderToDrive(subjectId) {
+  const subject = subjects.find((item) => String(item.id) === String(subjectId));
+
+  if (!subject) {
+    StudyHub.setMessage(driveMessage, "Selecione uma disciplina valida.", "error");
+    return;
+  }
+
+  StudyHub.setMessage(
+    driveMessage,
+    `Salvando pasta SH - ${StudyHub.normalizeDisplayText(subject.name)}...`
+  );
+
+  const result = await StudyHub.apiFetch(`/api/google/subjects/${subject.id}/export`, {
+    method: "POST"
+  });
+
+  StudyHub.setMessage(
+    driveMessage,
+    `Pasta "${result.folder.name}" salva no Google Drive.`,
+    "success"
+  );
+}
+
 function resetMaterialForm() {
   editingMaterialId = null;
   materialForm.reset();
@@ -249,21 +391,45 @@ async function loadSubjects() {
 }
 
 async function loadMaterials() {
-  materials = await StudyHub.apiFetch("/api/materials");
-  renderMaterials();
+  const currentRequestId = ++materialRequestId;
+  materialList.innerHTML = '<p class="empty-state">Carregando materiais...</p>';
+  emptyState.classList.add("hidden");
+
+  try {
+    const loadedMaterials = await StudyHub.apiFetch(buildMaterialQuery());
+
+    if (currentRequestId !== materialRequestId) {
+      return;
+    }
+
+    materials = loadedMaterials;
+    renderMaterials();
+  } catch (error) {
+    if (currentRequestId !== materialRequestId) {
+      return;
+    }
+
+    materials = [];
+    renderMaterials();
+    StudyHub.setMessage(materialMessage, error.message, "error");
+  }
 }
 
 async function bootstrapDashboard() {
   try {
     await Promise.all([loadUser(), loadSubjects(), loadMaterials()]);
+    await loadGoogleDriveStatus();
   } catch (error) {
     StudyHub.clearToken();
     window.location.href = "/login";
   }
 }
 
-searchInput?.addEventListener("input", renderMaterials);
-typeFilter?.addEventListener("change", renderMaterials);
+searchInput?.addEventListener("input", () => {
+  window.clearTimeout(searchInput.searchTimer);
+  searchInput.searchTimer = window.setTimeout(loadMaterials, 250);
+});
+typeFilter?.addEventListener("change", loadMaterials);
 subjectList?.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLButtonElement)) {
@@ -276,7 +442,7 @@ subjectList?.addEventListener("click", (event) => {
   if (action === "filter-subject") {
     activeSubjectId = subjectId;
     renderSubjects();
-    renderMaterials();
+    loadMaterials();
     return;
   }
 
@@ -294,6 +460,7 @@ subjectList?.addEventListener("click", (event) => {
       return;
     }
 
+    target.disabled = true;
     StudyHub.apiFetch(`/api/subjects/${subjectId}`, { method: "DELETE" })
       .then(() => {
         subjects = subjects.filter((item) => String(item.id) !== subjectId);
@@ -315,7 +482,19 @@ subjectList?.addEventListener("click", (event) => {
         StudyHub.setMessage(subjectMessage, "Disciplina removida com sucesso.", "success");
       })
       .catch((error) => {
+        target.disabled = false;
         StudyHub.setMessage(subjectMessage, error.message, "error");
+      });
+  }
+
+  if (action === "save-subject-drive") {
+    target.disabled = true;
+    saveSubjectFolderToDrive(subjectId)
+      .catch((error) => {
+        StudyHub.setMessage(driveMessage, error.message, "error");
+      })
+      .finally(() => {
+        target.disabled = false;
       });
   }
 });
@@ -335,24 +514,19 @@ materialForm?.addEventListener("submit", async (event) => {
     materialMessage,
     isEditing ? "Salvando altera\u00E7\u00F5es..." : "Adicionando material..."
   );
+  setFormBusy(materialForm, true);
 
   try {
     const endpoint = isEditing ? `/api/materials/${editingMaterialId}` : "/api/materials";
     const method = isEditing ? "PATCH" : "POST";
 
-    const savedMaterial = await StudyHub.apiFetch(endpoint, {
+    await StudyHub.apiFetch(endpoint, {
       method,
       body: JSON.stringify(payload)
     });
 
-    if (!isEditing) {
-      materials.unshift(savedMaterial);
-    } else {
-      materials = materials.map((item) => (item.id === editingMaterialId ? savedMaterial : item));
-    }
-
     resetMaterialForm();
-    renderMaterials();
+    await loadMaterials();
     StudyHub.setMessage(
       materialMessage,
       isEditing ? "Material editado com sucesso." : "Material adicionado com sucesso.",
@@ -360,6 +534,9 @@ materialForm?.addEventListener("submit", async (event) => {
     );
   } catch (error) {
     StudyHub.setMessage(materialMessage, error.message, "error");
+  } finally {
+    setFormBusy(materialForm, false);
+    syncMaterialFormSubjectSelection();
   }
 });
 
@@ -369,6 +546,7 @@ subjectForm?.addEventListener("submit", async (event) => {
   const name = String(formData.get("name") || "").trim();
 
   StudyHub.setMessage(subjectMessage, "Adicionando disciplina...");
+  setFormBusy(subjectForm, true);
 
   try {
     const subject = await StudyHub.apiFetch("/api/subjects", {
@@ -383,6 +561,8 @@ subjectForm?.addEventListener("submit", async (event) => {
     StudyHub.setMessage(subjectMessage, "Disciplina cadastrada com sucesso.", "success");
   } catch (error) {
     StudyHub.setMessage(subjectMessage, error.message, "error");
+  } finally {
+    setFormBusy(subjectForm, false);
   }
 });
 
@@ -415,6 +595,8 @@ materialList?.addEventListener("click", async (event) => {
       return;
     }
 
+    buttonTarget.disabled = true;
+
     if (action === "toggle") {
       const updatedMaterial = await StudyHub.apiFetch(`/api/materials/${materialId}/complete`, {
         method: "PATCH",
@@ -425,6 +607,15 @@ materialList?.addEventListener("click", async (event) => {
     }
 
     if (action === "delete") {
+      const shouldDelete = window.confirm(
+        `Remover o material "${StudyHub.normalizeDisplayText(material.title)}"?`
+      );
+
+      if (!shouldDelete) {
+        buttonTarget.disabled = false;
+        return;
+      }
+
       await StudyHub.apiFetch(`/api/materials/${materialId}`, {
         method: "DELETE"
       });
@@ -437,8 +628,9 @@ materialList?.addEventListener("click", async (event) => {
       StudyHub.setMessage(materialMessage, "Material removido com sucesso.", "success");
     }
 
-    renderMaterials();
+    await loadMaterials();
   } catch (error) {
+    buttonTarget.disabled = false;
     StudyHub.setMessage(materialMessage, error.message, "error");
   }
 });
@@ -462,6 +654,129 @@ materialList?.addEventListener("keydown", (event) => {
 
 materialCancelButton?.addEventListener("click", () => {
   resetMaterialForm();
+});
+
+driveConnectButton?.addEventListener("click", async () => {
+  try {
+    driveConnectButton.disabled = true;
+    const response = await StudyHub.apiFetch("/api/google/connect");
+    window.location.href = response.url;
+  } catch (error) {
+    driveConnectButton.disabled = false;
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  }
+});
+
+driveDisconnectButton?.addEventListener("click", async () => {
+  const shouldDisconnect = window.confirm("Desconectar sua conta do Google Drive?");
+
+  if (!shouldDisconnect) {
+    return;
+  }
+
+  try {
+    driveDisconnectButton.disabled = true;
+    await StudyHub.apiFetch("/api/google/disconnect", { method: "DELETE" });
+    renderDriveFiles([]);
+    await loadGoogleDriveStatus();
+    StudyHub.setMessage(driveMessage, "Google Drive desconectado.", "success");
+  } catch (error) {
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  } finally {
+    driveDisconnectButton.disabled = false;
+  }
+});
+
+driveSearchButton?.addEventListener("click", loadDriveFiles);
+driveSearchInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    loadDriveFiles();
+  }
+});
+
+driveSaveSubjectButton?.addEventListener("click", async () => {
+  const subjectId = Number(materialSubjectSelect?.value);
+
+  if (!subjectId) {
+    StudyHub.setMessage(driveMessage, "Selecione uma disciplina antes de salvar a pasta.", "error");
+    return;
+  }
+
+  try {
+    driveSaveSubjectButton.disabled = true;
+    await saveSubjectFolderToDrive(subjectId);
+  } catch (error) {
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  } finally {
+    driveSaveSubjectButton.disabled = false;
+  }
+});
+
+driveUploadForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const subjectId = Number(materialSubjectSelect?.value);
+  const file = driveFileInput?.files?.[0];
+
+  if (!subjectId || !file) {
+    StudyHub.setMessage(driveMessage, "Selecione uma disciplina e um arquivo.", "error");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("subjectId", String(subjectId));
+  formData.append("file", file);
+
+  try {
+    setFormBusy(driveUploadForm, true);
+    StudyHub.setMessage(driveMessage, "Enviando arquivo para o Google Drive...");
+    const response = await StudyHub.apiFetch("/api/google/upload", {
+      method: "POST",
+      body: formData
+    });
+    driveUploadForm.reset();
+    await loadMaterials();
+    StudyHub.setMessage(
+      driveMessage,
+      `Arquivo salvo em "${response.folder.name}" e adicionado aos materiais.`,
+      "success"
+    );
+  } catch (error) {
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  } finally {
+    setFormBusy(driveUploadForm, false);
+  }
+});
+
+driveFilesList?.addEventListener("click", async (event) => {
+  const target = event.target;
+
+  if (!(target instanceof HTMLElement) || target.dataset.action !== "import-drive-file") {
+    return;
+  }
+
+  const fileId = target.dataset.fileId;
+  const subjectId = Number(materialSubjectSelect?.value);
+
+  if (!fileId || !subjectId) {
+    StudyHub.setMessage(driveMessage, "Selecione uma disciplina antes de importar.", "error");
+    return;
+  }
+
+  try {
+    target.disabled = true;
+    await StudyHub.apiFetch("/api/materials/from-google-drive", {
+      method: "POST",
+      body: JSON.stringify({ fileId, subjectId })
+    });
+    await loadMaterials();
+    StudyHub.setMessage(driveMessage, "Arquivo importado como material.", "success");
+  } catch (error) {
+    StudyHub.setMessage(driveMessage, error.message, "error");
+  } finally {
+    target.disabled = false;
+  }
 });
 
 logoutButton?.addEventListener("click", async () => {

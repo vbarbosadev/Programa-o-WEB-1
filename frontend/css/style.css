@@ -55,6 +55,14 @@ button {
   border: 0;
 }
 
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
 .site-header,
 .landing-main,
 .auth-layout,
@@ -270,6 +278,7 @@ button {
 
 .preview-material,
 .material-card,
+.drive-file-card,
 .sidebar-card,
 .toolbar-panel,
 .materials-panel,
@@ -543,6 +552,93 @@ textarea:focus {
   padding: 22px;
 }
 
+.drive-box {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 18px;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: rgba(237, 244, 242, 0.72);
+  border: 1px solid rgba(21, 49, 60, 0.08);
+}
+
+.drive-box h3,
+.drive-status {
+  margin: 0;
+}
+
+.drive-status {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.drive-tools,
+.drive-upload-form,
+.drive-files-list {
+  display: grid;
+  gap: 12px;
+}
+
+.drive-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.drive-actions .secondary-button {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 14px;
+  text-align: center;
+}
+
+.drive-file-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  box-shadow: none;
+  min-width: 0;
+}
+
+.drive-file-card strong,
+.drive-file-card span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.drive-file-card span {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.drive-upload-form {
+  padding: 14px;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(21, 49, 60, 0.08);
+}
+
+.drive-upload-form label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.drive-upload-form input[type="file"] {
+  min-width: 0;
+  height: auto;
+  min-height: 52px;
+  padding: 12px;
+}
+
 .section-header {
   display: flex;
   align-items: center;
@@ -603,12 +699,13 @@ textarea:focus {
 
 .subject-item-row {
   display: grid;
-  grid-template-columns: 1fr 42px;
+  grid-template-columns: 1fr 42px 62px;
   gap: 8px;
   align-items: center;
 }
 
-.subject-delete-button {
+.subject-delete-button,
+.subject-drive-button {
   width: 42px;
   height: 42px;
   display: inline-flex;
@@ -623,10 +720,24 @@ textarea:focus {
   transition: background-color 160ms ease, transform 160ms ease, border-color 160ms ease;
 }
 
+.subject-drive-button {
+  width: 62px;
+  border-color: rgba(20, 125, 114, 0.18);
+  background: rgba(20, 125, 114, 0.08);
+  color: var(--accent-strong);
+  font-size: 0.76rem;
+}
+
 .subject-delete-button:hover {
   transform: translateY(-1px);
   background: rgba(194, 77, 77, 0.14);
   border-color: rgba(194, 77, 77, 0.28);
+}
+
+.subject-drive-button:hover {
+  transform: translateY(-1px);
+  background: rgba(20, 125, 114, 0.14);
+  border-color: rgba(20, 125, 114, 0.28);
 }
 
 .dashboard-main {
@@ -851,6 +962,14 @@ textarea:focus {
   .dashboard-main {
     order: 1;
   }
+
+  .drive-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #drive-disconnect-button {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 760px) {
@@ -897,6 +1016,29 @@ textarea:focus {
   .material-actions {
     width: 100%;
     flex-direction: column;
+  }
+
+  .drive-box {
+    padding: 16px;
+  }
+
+  .drive-box > .section-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .drive-actions,
+  .drive-file-card {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  #drive-disconnect-button {
+    grid-column: auto;
+  }
+
+  .drive-file-card .secondary-button {
+    width: 100%;
   }
 
   .ghost-link,

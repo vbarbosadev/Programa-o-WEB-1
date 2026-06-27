@@ -103,6 +103,47 @@
               <h2 id="material-form-title">Novo material</h2>
             </div>
 
+            <section class="drive-box" aria-labelledby="drive-title">
+              <div class="section-header">
+                <div>
+                  <h3 id="drive-title">Google Drive</h3>
+                  <p id="drive-status" class="drive-status">Verificando conex&atilde;o...</p>
+                </div>
+                <button id="drive-connect-button" class="secondary-button" type="button">
+                  Conectar
+                </button>
+              </div>
+
+              <div id="drive-tools" class="drive-tools hidden">
+                <label class="search-field">
+                  Buscar arquivo no Drive
+                  <input id="drive-search-input" type="search" placeholder="Ex.: plano de estudos" />
+                </label>
+                <div class="drive-actions">
+                  <button id="drive-search-button" class="secondary-button" type="button">
+                    Buscar
+                  </button>
+                  <button id="drive-save-subject-button" class="secondary-button" type="button">
+                    Salvar pasta da disciplina
+                  </button>
+                  <button id="drive-disconnect-button" class="secondary-button" type="button">
+                    Desconectar
+                  </button>
+                </div>
+                <form id="drive-upload-form" class="drive-upload-form">
+                  <label>
+                    Enviar arquivo local para a disciplina selecionada
+                    <input id="drive-file-input" type="file" name="file" required />
+                  </label>
+                  <button class="primary-button full-width" type="submit">
+                    Enviar para o Drive
+                  </button>
+                </form>
+                <div id="drive-files-list" class="drive-files-list"></div>
+              </div>
+              <p id="drive-message" class="form-message" aria-live="polite"></p>
+            </section>
+
             <form id="material-form" class="form-stack">
               <label>
                 T&iacute;tulo
